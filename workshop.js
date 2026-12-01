@@ -127,17 +127,6 @@
         transition: background 0.15s ease;
       }
       .tc-btn-outline:hover { background: rgba(255, 255, 255, 0.22); }
-      .tc-close-strip {
-        background: transparent;
-        border: none;
-        color: rgba(255, 255, 255, 0.75);
-        font-size: 16px;
-        cursor: pointer;
-        padding: 4px 6px;
-        line-height: 1;
-        border-radius: 50%;
-      }
-      .tc-close-strip:hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
 
       /* Workshop Modal */
       .tc-modal-backdrop {
@@ -387,7 +376,6 @@
   }
 
   function renderBanner() {
-    if (sessionStorage.getItem("tc_banner_dismissed") === "1") return;
     const tabs = document.getElementById("categoryTabs");
     if (!tabs || !tabs.parentNode) return;
 
@@ -412,7 +400,6 @@
           <button type="button" class="tc-btn-gold" id="tcViewWorkshopBtn">📋 Menu &amp; Details</button>
           <a class="tc-btn-outline" href="${escapeText(buildWhatsAppUrl())}" target="_blank" rel="noopener">💬 WhatsApp Register</a>
           ${fbBtnHtml}
-          <button type="button" class="tc-close-strip" id="tcDismissBannerBtn" aria-label="Dismiss banner" title="Hide">✕</button>
         </div>
       </div>
     `;
@@ -420,10 +407,6 @@
     tabs.parentNode.insertBefore(wrap, tabs.nextSibling);
 
     document.getElementById("tcViewWorkshopBtn").addEventListener("click", openWorkshopModal);
-    document.getElementById("tcDismissBannerBtn").addEventListener("click", () => {
-      wrap.remove();
-      try { sessionStorage.setItem("tc_banner_dismissed", "1"); } catch {}
-    });
   }
 
   function renderModal() {

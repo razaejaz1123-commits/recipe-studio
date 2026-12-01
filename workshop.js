@@ -45,10 +45,10 @@
       /* Taste Craft Workshop Strip */
       .tc-banner-wrap {
         max-width: 1180px;
-        margin: 14px auto 0;
-        padding: 0 18px;
+        margin: 24px auto 0;
+        padding: 0 22px;
         position: relative;
-        z-index: 6;
+        z-index: 4;
       }
       .tc-banner {
         background: linear-gradient(135deg, #0f3b28 0%, #165238 65%, #1d6646 100%);
@@ -417,7 +417,7 @@
       </div>
     `;
 
-    tabs.parentNode.insertBefore(wrap, tabs);
+    tabs.parentNode.insertBefore(wrap, tabs.nextSibling);
 
     document.getElementById("tcViewWorkshopBtn").addEventListener("click", openWorkshopModal);
     document.getElementById("tcDismissBannerBtn").addEventListener("click", () => {

@@ -83,6 +83,7 @@
             <button class="theme-btn" data-theme="purple" title="Royal Purple">🟣</button>
             <button class="theme-btn" data-theme="dark" title="Dark Mode">🌙</button>
           </div>
+          <button type="button" class="header-cart-btn" id="headerCartBtn" title="Open Smart Grocery Cart">🛒 <span id="headerCartCount">0</span></button>
         </div>
         <div class="search-wrap">
           <input id="searchInput" type="search" autocomplete="off" data-i18n-ph="searchPlaceholder"
@@ -92,15 +93,6 @@
       </div>
     </div>
   </header>
-
-  <!-- ===================== TOP ADSENSE PLACEHOLDER (Hidden until AdSense ID is added) ===================== -->
-  <aside class="ad-container ad-banner-top no-print hidden" id="topAdPlaceholder" aria-label="Advertisement">
-    <div class="ad-label">Advertisement</div>
-    <div class="ad-slot-box" data-ad-slot="TOP_BANNER">
-      <span class="ad-slot-icon">📢</span>
-      <span class="ad-slot-text">Google AdSense Leaderboard Slot (728×90 / Responsive)</span>
-    </div>
-  </aside>
 
   <!-- ===================== CATEGORY TABS ===================== -->
   <nav class="category-tabs no-print" id="categoryTabs" aria-label="Recipe categories"></nav>
@@ -126,7 +118,14 @@
   </main>
 
   <footer class="site-footer no-print">
-    <p>🍲 <strong>Recipe Studio</strong> — <span data-i18n="footerNote">Costs are AI estimates based on average grocery prices and may vary by city. Enjoy cooking!</span></p>
+    <p>🍲 <strong>Recipe Studio</strong> by <strong>Taste Craft</strong> — <span data-i18n="footerNote">Nutritional values and grocery costs are AI-generated estimates and vary by brand, cut, city, and season.</span></p>
+    <div class="footer-links">
+      <button type="button" class="footer-link-btn" data-legal="terms">Terms of Service</button>
+      <button type="button" class="footer-link-btn" data-legal="privacy">Privacy Policy</button>
+      <button type="button" class="footer-link-btn" data-legal="refund">Refund Policy</button>
+      <button type="button" class="footer-link-btn" data-legal="disclaimer">AI &amp; Nutrition Disclaimer</button>
+      <button type="button" class="footer-link-btn" data-legal="support">Support &amp; Contact</button>
+    </div>
   </footer>
 
   <!-- ===================== TEMPLATES ===================== -->
@@ -159,11 +158,14 @@
       </div>
       
       <div class="modal-body">
+        <div class="grocery-cart-recipes no-print" id="groceryDishChips"></div>
+
         <div class="grocery-quick-bar">
           <span class="grocery-count" id="groceryRemainingCount">0 items</span>
           <div class="grocery-tools">
             <button class="btn-subtle" id="selectAllGrocery">Check All</button>
             <button class="btn-subtle" id="clearCheckedGrocery">Uncheck All</button>
+            <button class="btn-subtle btn-subtle-danger" id="clearCartBtn">Clear Cart</button>
           </div>
         </div>
 
@@ -173,8 +175,8 @@
           <button class="btn btn-secondary" id="addCustomGroceryBtn">➕ Add</button>
         </div>
 
-        <!-- Interactive Checklist -->
-        <ul class="grocery-list" id="groceryItemsList"></ul>
+        <!-- Grouped by Aisle Checklist -->
+        <div class="grocery-aisles-wrap" id="groceryItemsList"></div>
       </div>
 
       <div class="modal-footer no-print">
@@ -232,7 +234,66 @@
     </div>
   </div>
 
+  <!-- ===================== DISTRACTION-FREE COOK MODE ===================== -->
+  <div class="cook-overlay hidden no-print" id="cookModeModal" role="dialog" aria-modal="true" aria-labelledby="cookDishTitle">
+    <div class="cook-box">
+      <div class="cook-head">
+        <div>
+          <span class="cook-kicker" id="cookModeKicker">👨‍🍳 KITCHEN COOK MODE</span>
+          <h3 id="cookDishTitle">Recipe</h3>
+        </div>
+        <div class="cook-head-actions">
+          <button type="button" class="cook-pill-btn" id="cookWakeBtn" title="Keep screen awake while cooking">🔆 Wake: Off</button>
+          <button type="button" class="cook-pill-btn" id="cookIngToggleBtn">🧾 Ingredients</button>
+          <button type="button" class="cook-close-btn" id="closeCookMode" aria-label="Exit Cook Mode">✕</button>
+        </div>
+      </div>
+
+      <div class="cook-progress-track"><div class="cook-progress-fill" id="cookProgressBar"></div></div>
+
+      <div class="cook-body">
+        <aside class="cook-ing-drawer hidden" id="cookIngDrawer">
+          <h4 id="cookIngHeading">🧾 Ingredients</h4>
+          <ul id="cookIngList"></ul>
+        </aside>
+
+        <div class="cook-stage">
+          <div class="cook-step-badge" id="cookStepBadge">Step 1 of 5</div>
+          <p class="cook-step-text" id="cookStepText"></p>
+
+          <div class="cook-timer-bar hidden" id="cookTimerBar">
+            <span id="cookTimerLabel">⏱️ Timer</span>
+            <strong id="cookTimerClock">00:00</strong>
+            <button type="button" class="btn btn-primary btn-sm" id="cookTimerStartBtn">▶ Start</button>
+            <button type="button" class="btn btn-outline btn-sm" id="cookTimerResetBtn">↻ Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cook-foot">
+        <button type="button" class="btn btn-outline" id="cookPrevBtn">← Previous</button>
+        <div class="cook-dots" id="cookDots"></div>
+        <button type="button" class="btn btn-primary" id="cookNextBtn">Next Step →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== LEGAL & SUPPORT MODAL ===================== -->
+  <div class="modal-backdrop hidden" id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="legalModalTitle">Terms &amp; Policies</h3>
+          <p class="modal-sub" id="legalModalSub">Recipe Studio by Taste Craft Cooking Studio</p>
+        </div>
+        <button class="modal-close-btn" id="closeLegalModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body legal-prose" id="legalModalBody"></div>
+    </div>
+  </div>
+
   <script src="config.js"></script>
+  <script src="pro.js"></script>
   <script src="app.js"></script>
   <script src="workshop.js"></script>
 </body>

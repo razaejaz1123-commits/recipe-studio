@@ -52,7 +52,7 @@ const I18N = {
     cook: "🔥 Cook",
     difficulty: "📊 Difficulty",
     originLabel: "📍 Origin:",
-    footerNote: "Costs are AI estimates based on average grocery prices and may vary by city. Enjoy cooking!",
+    footerNote: "Nutritional values and grocery costs are AI-generated estimates and vary by brand, cut, city, and season.",
     errTitle: "😕 Couldn't fetch that recipe",
     errRetry: "↻ Reload & Retry",
     downloadSuffix: "Recipe",
@@ -73,7 +73,13 @@ const I18N = {
     removedSuccess: "Removed from saved recipes",
     toastCopied: "📋 Copied to clipboard!",
     linkCopied: "🔗 Recipe link copied to clipboard!",
-    searchCooldown: "Please wait a moment before searching again."
+    searchCooldown: "Please wait a moment before searching again.",
+    cookMode: "👨‍🍳 Cook Mode",
+    addToCart: "🛒 + Add to Cart",
+    addedToCart: "🛒 Added to Smart Grocery Cart!",
+    substitutionsTitle: "🔄 Smart Ingredient Substitutions",
+    substitutionsEmpty: "Use fresh local equivalents if any specialty ingredient is unavailable.",
+    cartEmpty: "Your grocery cart is empty — add a recipe or type custom items below."
   },
   ur: {
     brandTitle: "ترکیب اسٹوڈیو",
@@ -113,7 +119,7 @@ const I18N = {
     cook: "🔥 پکائیں",
     difficulty: "📊 مشکل",
     originLabel: "📍 مقام:",
-    footerNote: "لاگت AI کی تخمینی ہے — اوسط گروسری قیمتوں کی بنیاد پر۔ لذیذ کھانا تیار کریں!",
+    footerNote: "غذائی معلومات اور گروسری لاگت AI کی تخمینی ہے — برانڈ، شہر اور موسم کے مطابق تبدیل ہو سکتی ہے۔",
     errTitle: "😕 ترکیب حاصل نہیں ہو سکی",
     errRetry: "↻ دوبارہ کوشش کریں",
     downloadSuffix: "ترکیب",
@@ -134,7 +140,13 @@ const I18N = {
     removedSuccess: "محفوظ شدہ سے ہٹا دیا گیا",
     toastCopied: "📋 کلپ بورڈ پر کاپی ہو گیا!",
     linkCopied: "🔗 ترکیب کا لنک کاپی ہو گیا!",
-    searchCooldown: "براہ کرم دوبارہ تلاش سے قبل چند لمحے انتظار کریں۔"
+    searchCooldown: "براہ کرم دوبارہ تلاش سے قبل چند لمحے انتظار کریں۔",
+    cookMode: "👨‍🍳 ککنگ موڈ",
+    addToCart: "🛒 + کارٹ میں شامل کریں",
+    addedToCart: "🛒 خریداری کارٹ میں شامل ہو گیا!",
+    substitutionsTitle: "🔄 اجزاء کے متبادل",
+    substitutionsEmpty: "اگر کوئی خاص جزو دستیاب نہ ہو تو قریبی تازہ متبادل استعمال کریں۔",
+    cartEmpty: "آپ کی خریداری کارٹ خالی ہے — کوئی ترکیب شامل کریں یا نیچے خود آئٹم لکھیں۔"
   }
 };
 
@@ -721,6 +733,9 @@ function renderDishGrid() {
 
 /* ---------------- ADSENSE ACTIVE CHECK ---------------- */
 function isAdSenseActive() {
+  if (window.RecipePro && typeof window.RecipePro.isPro === "function" && window.RecipePro.isPro()) {
+    return false;
+  }
   return Boolean(
     CONFIG.ADS &&
     CONFIG.ADS.ENABLED &&
@@ -866,12 +881,33 @@ async function openRecipe(dishName, emoji) {
     renderRecipe();
   } catch (err) {
     console.error(err);
-    recipeContent.innerHTML = `
-      <div class="error-box no-print">
-        <h3>${escapeHtml(t("errTitle"))}</h3>
-        <p style="margin:12px 0 16px;line-height:1.5;">${escapeHtml(err.message || "Something went wrong. Please try again.")}</p>
-        <button class="btn btn-primary" onclick="location.reload()">${escapeHtml(t("errRetry"))}</button>
-      </div>`;
+    if (err && err.code === "PRO_REQUIRED") {
+      recipeContent.innerHTML = `
+        <div class="error-box no-print">
+          <h3>👑 Unlock Recipe Studio Lifetime Pro</h3>
+          <p style="margin:12px 0 18px;line-height:1.5;">${escapeHtml(err.message)}</p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="openProFromErr">⭐ Unlock Pro / Enter Key</button>
+            <button class="btn btn-outline" id="backFromProErr">${escapeHtml(t("back"))}</button>
+          </div>
+        </div>`;
+      const unlockBtn = document.getElementById("openProFromErr");
+      if (unlockBtn) unlockBtn.addEventListener("click", () => window.RecipePro?.openModal(err.message));
+      const backBtn = document.getElementById("backFromProErr");
+      if (backBtn) backBtn.addEventListener("click", () => {
+        recipeView.classList.add("hidden");
+        dishView.classList.remove("hidden");
+        updateBrowserUrl(null);
+      });
+      window.RecipePro?.openModal(err.message);
+    } else {
+      recipeContent.innerHTML = `
+        <div class="error-box no-print">
+          <h3>${escapeHtml(t("errTitle"))}</h3>
+          <p style="margin:12px 0 16px;line-height:1.5;">${escapeHtml(err.message || "Something went wrong. Please try again.")}</p>
+          <button class="btn btn-primary" onclick="location.reload()">${escapeHtml(t("errRetry"))}</button>
+        </div>`;
+    }
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -981,10 +1017,14 @@ async function fetchRecipe(dishName) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT_MS || 75000);
 
+      const proToken = (window.RecipePro && typeof window.RecipePro.getToken === "function")
+        ? window.RecipePro.getToken()
+        : "";
+
       const res = await fetch(CONFIG.API_URL || "/api/recipe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dishName: cleanName }),
+        body: JSON.stringify({ dishName: cleanName, proToken }),
         signal: controller.signal
       }).finally(() => clearTimeout(timeout));
 
@@ -995,10 +1035,30 @@ async function fetchRecipe(dishName) {
           return data;
         }
       } else {
-        console.warn(`/api/recipe responded with HTTP ${res.status}`);
+        let errJson = null;
+        try { errJson = await res.json(); } catch {}
+        if (res.status === 402 || errJson?.code === "PRO_REQUIRED") {
+          const proErr = new Error(errJson?.error || "Free preview limit reached. Unlock Recipe Studio Lifetime Pro to continue.");
+          proErr.code = "PRO_REQUIRED";
+          throw proErr;
+        }
+        if (res.status === 404) {
+          throw new Error("Serverless function '/api/recipe' not found (404). The 'api' folder with 'recipe.js' is missing from your GitHub repository.");
+        }
+        if (res.status === 502 && errJson?.error?.includes("Invalid or expired")) {
+          throw new Error("Your Groq API key is invalid or expired. Please generate a fresh key at console.groq.com and update GROQ_API_KEY in Vercel Settings.");
+        }
+        if (errJson?.error) {
+          throw new Error(errJson.error);
+        }
+        throw new Error(`Server error (${res.status}). Please try again.`);
       }
     } catch (apiErr) {
-      console.warn("Serverless backend request failed, trying fallback:", apiErr);
+      if (CONFIG.FALLBACK_GROQ_KEY) {
+        console.warn("Serverless backend request failed, trying fallback:", apiErr);
+      } else {
+        throw apiErr;
+      }
     }
   }
 
@@ -1091,6 +1151,42 @@ function renderAffiliateSection() {
     </section>`;
 }
 
+/* ---------------- SMART INGREDIENT SUBSTITUTIONS ---------------- */
+const PANTRY_SUBSTITUTIONS = [
+  { match: /ghee|clarified butter/i, orig: "Ghee (Clarified Butter)", origUr: "دیسی گھی", sub: "Unsalted butter (1:1) or neutral cooking oil", subUr: "بغیر نمک مکھن یا کوکنگ آئل (برابر مقدار)" },
+  { match: /heavy cream|double cream|whipping cream|malai/i, orig: "Heavy Cream", origUr: "بالائی / کریم", sub: "Thick plain yogurt whisked smooth, or evaporated milk + 1 tbsp butter", subUr: "پھینٹا ہوا گاڑھا دہی یا دودھ + 1 چمچ مکھن" },
+  { match: /yogurt|curd|dahi/i, orig: "Plain Yogurt (Dahi)", origUr: "دہی", sub: "Sour cream (1:1) or buttermilk (use slightly less)", subUr: "لسی یا کھٹی کریم" },
+  { match: /paneer/i, orig: "Paneer (Cottage Cheese)", origUr: "پنیر", sub: "Extra-firm pressed tofu or halloumi cheese", subUr: "سخت ٹوفو یا ہالومی پنیر" },
+  { match: /saffron|zafran/i, orig: "Saffron (Zafran)", origUr: "زعفران", sub: "Pinch of turmeric for golden color + 1/4 tsp rose water for aroma", subUr: "چٹکی بھر ہلدی + 1/4 چائے کا چمچ عرقِ گلاب" },
+  { match: /garam masala/i, orig: "Garam Masala", origUr: "گرم مصالحہ", sub: "Equal parts ground cumin + coriander + pinch of cinnamon & cloves", subUr: "پسا زیرہ + دھنیا + چٹکی دار چینی اور لونگ" },
+  { match: /kasuri methi|fenugreek/i, orig: "Dried Fenugreek (Kasuri Methi)", origUr: "قصوری میتھی", sub: "Fresh chopped cilantro + tiny pinch of celery seed", subUr: "تازہ ہرا دھنیا" },
+  { match: /lemon juice|lime juice/i, orig: "Lemon / Lime Juice", origUr: "لیموں کا رس", sub: "White vinegar or apple cider vinegar (use 3/4 amount)", subUr: "سفید سرکہ یا سیب کا سرکہ (تھوڑا کم)" },
+  { match: /ginger.?garlic|ginger|garlic/i, orig: "Fresh Ginger / Garlic", origUr: "تازہ ادرک / لہسن", sub: "1/2 tsp dried ginger/garlic powder per 1 tbsp fresh paste", subUr: "تازہ پیسٹ کی جگہ آدھا چمچ خشک ادرک/لہسن پاؤڈر" },
+  { match: /basmati/i, orig: "Aged Basmati Rice", origUr: "باسمتی چاول", sub: "Sella (parboiled) basmati or extra-long grain jasmine rice", subUr: "سیلا چاول یا لمبے دانے والے چاول" },
+  { match: /mutton|lamb/i, orig: "Mutton / Lamb", origUr: "مٹن / بکرے کا گوشت", sub: "Boneless beef chuck (cook 15 min longer) or bone-in chicken (halve cook time)", subUr: "بیف (تھوڑا زیادہ پکائیں) یا ہڈی والا چکن (آدھا وقت)" },
+  { match: /buttermilk/i, orig: "Buttermilk", origUr: "لسی / بٹر ملک", sub: "240 ml milk + 1 tbsp lemon juice or vinegar (rest 5 mins)", subUr: "1 کپ دودھ + 1 چمچ لیموں کا رس (5 منٹ رکھیں)" }
+];
+
+function getRecipeSubstitutions(d) {
+  if (d && Array.isArray(d.substitutions) && d.substitutions.length > 0) {
+    return d.substitutions;
+  }
+  const ingText = (d?.ingredients || []).map(i => `${i.item || ""} ${i.itemUrdu || ""}`).join(" | ");
+  const matches = [];
+  for (const rule of PANTRY_SUBSTITUTIONS) {
+    if (rule.match.test(ingText)) {
+      matches.push({
+        original: rule.orig,
+        originalUrdu: rule.origUr,
+        substitute: rule.sub,
+        substituteUrdu: rule.subUr
+      });
+    }
+    if (matches.length >= 4) break;
+  }
+  return matches;
+}
+
 /* ---------------- RENDER RECIPE ---------------- */
 function renderRecipe() {
   const d = state.recipe;
@@ -1138,6 +1234,13 @@ function renderRecipe() {
   const dos = (d.dos || []).map(x => `<li>${escapeHtml(ur ? (x.ur || x.en) : (x.en || x.ur))}</li>`).join("");
   const donts = (d.donts || []).map(x => `<li>${escapeHtml(ur ? (x.ur || x.en) : (x.en || x.ur))}</li>`).join("");
 
+  const subs = getRecipeSubstitutions(d);
+  const subRows = subs.map(s => {
+    const orig = ur ? (s.originalUrdu || s.original || "") : (s.original || "");
+    const swap = ur ? (s.substituteUrdu || s.substitute || "") : (s.substitute || "");
+    return `<li class="sub-row"><span class="sub-orig">${escapeHtml(orig)}</span><span class="sub-swap">↳ ${escapeHtml(swap)}</span></li>`;
+  }).join("");
+
   const videos = (d.videos || []).map(v => `
     <a class="video-link" href="${escapeHtml(v.url || "#")}" target="_blank" rel="noopener">
       <span class="yt">▶️</span>
@@ -1173,9 +1276,11 @@ function renderRecipe() {
 
     <!-- Action bar -->
     <div class="recipe-actions no-print">
-      <button class="btn btn-primary" id="printBtn">${escapeHtml(T("print"))}</button>
+      <button class="btn btn-primary" id="cookModeBtn">${escapeHtml(T("cookMode"))}</button>
+      <button class="btn btn-secondary" id="addToCartBtn">${escapeHtml(T("addToCart"))}</button>
+      <button class="btn btn-outline" id="groceryBtn">${escapeHtml(T("groceryList"))}</button>
+      <button class="btn btn-outline" id="printBtn">${escapeHtml(T("print"))}</button>
       <button class="btn btn-outline" id="downloadBtn">${escapeHtml(T("download"))}</button>
-      <button class="btn btn-secondary" id="groceryBtn">${escapeHtml(T("groceryList"))}</button>
       <button class="btn btn-outline fav-btn ${faved ? "faved" : ""}" id="favBtn">${faved ? escapeHtml(T("savedRecipe")) : escapeHtml(T("saveRecipe"))}</button>
       <button class="btn btn-outline" id="shareBtn">${escapeHtml(T("shareRecipe"))}</button>
       <button class="btn btn-outline" id="backBtn">${escapeHtml(T("back"))}</button>
@@ -1285,6 +1390,13 @@ function renderRecipe() {
       <ul class="simple-list tips-list">${tips || "<li>—</li>"}</ul>
     </div>
 
+    <!-- Ingredient Substitutions -->
+    ${subRows ? `
+    <div class="panel stack">
+      <h3>${escapeHtml(T("substitutionsTitle"))}</h3>
+      <ul class="sub-list">${subRows}</ul>
+    </div>` : ""}
+
     <!-- Dos and Don'ts -->
     <div class="dodont-cols stack">
       <div class="panel">
@@ -1307,9 +1419,11 @@ function renderRecipe() {
   const heroPhoto = document.getElementById("heroPhoto");
   if (heroPhoto) loadDishImage(heroPhoto, d.name, 600, 450);
 
+  $("#cookModeBtn").addEventListener("click", openCookMode);
+  $("#addToCartBtn").addEventListener("click", () => addCurrentRecipeToCart(false));
+  $("#groceryBtn").addEventListener("click", () => openGroceryModal(true));
   $("#printBtn").addEventListener("click", () => window.print());
   $("#downloadBtn").addEventListener("click", () => downloadRecipe(d));
-  $("#groceryBtn").addEventListener("click", openGroceryModal);
   $("#favBtn").addEventListener("click", () => {
     toggleFavorite(d.name, d.emoji || "🍲", d.origin || "");
   });
@@ -1333,7 +1447,13 @@ function renderRecipe() {
 
 /* ---------------- SERVINGS SCALER ---------------- */
 function changeServings(delta) {
-  const next = Math.min(24, Math.max(1, state.servings + delta));
+  const isPro = Boolean(window.RecipePro && typeof window.RecipePro.isPro === "function" && window.RecipePro.isPro());
+  const maxServings = isPro ? 100 : 24;
+  if (!isPro && delta > 0 && state.servings >= 24 && CONFIG.PRO?.ENABLED) {
+    showToast("⭐ Unlock Pro Pass to scale recipes up to 100 servings for Dawat & Catering!");
+    return;
+  }
+  const next = Math.min(maxServings, Math.max(1, state.servings + delta));
   if (next === state.servings) return;
   state.servings = next;
   updateServingsDisplay();
@@ -1381,70 +1501,329 @@ function updateServingsDisplay() {
   }
 }
 
-/* ---------------- SMART GROCERY LIST ---------------- */
+/* ---------------- SMART MULTI-RECIPE AISLE GROCERY CART ---------------- */
+const CART_KEY = "rt_grocery_cart_v1";
+
+const AISLES = [
+  { id: "meat", en: "🥩 Meat, Poultry & Seafood", ur: "🥩 گوشت، مرغی اور مچھلی" },
+  { id: "produce", en: "🥬 Produce & Fresh Herbs", ur: "🥬 تازہ سبزیاں اور دھنیا پودینہ" },
+  { id: "dairy", en: "🥛 Dairy & Refrigerated", ur: "🥛 دودھ، دہی، مکھن اور پنیر" },
+  { id: "pantry", en: "🌶️ Spices, Oils & Pantry", ur: "🌶️ مصالحے، تیل، چاول اور آٹا" },
+  { id: "other", en: "🧺 Other & Custom Items", ur: "🧺 دیگر اشیاء" }
+];
+
+function loadGroceryCart() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CART_KEY) || "{}");
+    return {
+      recipes: Array.isArray(parsed.recipes) ? parsed.recipes : [],
+      customItems: Array.isArray(parsed.customItems) ? parsed.customItems : [],
+      checkedKeys: (parsed.checkedKeys && typeof parsed.checkedKeys === "object") ? parsed.checkedKeys : {}
+    };
+  } catch {
+    return { recipes: [], customItems: [], checkedKeys: {} };
+  }
+}
+
+let groceryCart = loadGroceryCart();
 let groceryItems = [];
 
-function openGroceryModal() {
+function saveGroceryCart() {
+  try { localStorage.setItem(CART_KEY, JSON.stringify(groceryCart)); } catch {}
+  updateHeaderCartBadge();
+}
+
+function updateHeaderCartBadge() {
+  const countEl = document.getElementById("headerCartCount");
+  if (!countEl) return;
+  const items = buildMergedGroceryList();
+  const remaining = items.filter(i => !i.checked).length;
+  countEl.textContent = String(remaining);
+}
+
+function normalizeIngredientKey(name) {
+  let k = String(name || "").toLowerCase();
+  k = k.replace(/\([^)]*\)/g, " ");
+  k = k.replace(/\b(fresh|chopped|sliced|diced|minced|finely|roughly|crushed|grated|peeled|boneless|skinless|large|medium|small|warm|cold|optional|for garnish|to taste)\b/g, " ");
+  k = k.replace(/[^a-z0-9\u0600-\u06FF\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (k.endsWith("ies") && k.length > 4) k = k.slice(0, -3) + "y";
+  else if (k.endsWith("oes") && k.length > 4) k = k.slice(0, -2);
+  else if (k.endsWith("s") && k.length > 3 && !k.endsWith("ss")) k = k.slice(0, -1);
+  return k || String(name || "").toLowerCase().trim();
+}
+
+function classifyAisle(text) {
+  const s = String(text || "").toLowerCase();
+  if (/\b(chicken|beef|mutton|lamb|goat|fish|prawn|shrimp|salmon|tuna|pork|turkey|duck|egg|eggs|keema|mince|meat|steak|crab)\b|چکن|مرغ|گوشت|مٹن|بیف|مچھلی|انڈ/.test(s)) {
+    return "meat";
+  }
+  if (/\b(onion|tomato|garlic|ginger|chili|chilli|cilantro|coriander leaves|mint|lemon|lime|potato|spinach|palak|carrot|pea|peas|pepper|capsicum|cucumber|lettuce|cabbage|cauliflower|broccoli|mushroom|avocado|banana|apple|herb|scallion|spring onion)\b|پیاز|ٹماٹر|لہسن|ادرک|مرچ|ہرا دھنیا|پودینہ|لیموں|آلو|پالک/.test(s)) {
+    return "produce";
+  }
+  if (/\b(milk|yogurt|yoghurt|curd|dahi|butter|ghee|cream|cheese|paneer|mozzarella|cheddar|parmesan|pecorino|buttermilk|ricotta|mascarpone)\b|دودھ|دہی|مکھن|گھی|کریم|پنیر/.test(s)) {
+    return "dairy";
+  }
+  if (/\b(oil|salt|sugar|spice|turmeric|haldi|cumin|zeera|jeera|coriander|dhania|garam masala|cardamom|elaichi|clove|cinnamon|dalchini|bay leaf|tej patta|saffron|zafran|paprika|chili powder|red chili|black pepper|rice|basmati|flour|maida|atta|yeast|baking|soy sauce|vinegar|honey|lentil|daal|chickpea|chana|pasta|spaghetti|noodle|broth|stock|tomato paste|ketchup|coconut milk|water)\b|نمک|چینی|تیل|ہلدی|زیرہ|دھنیا|چاول|آٹا|میدہ|مصالحہ|الائچی/.test(s)) {
+    return "pantry";
+  }
+  return "other";
+}
+
+function parseUnitAmount(rawAmount) {
+  const num = parseQty(rawAmount);
+  if (num == null) return { num: null, unit: "", display: String(rawAmount || "").trim() };
+  const s = String(rawAmount || "").trim();
+  const numMatch = s.match(/^[\d\s\/.,]+/);
+  const rest = numMatch ? s.slice(numMatch[0].length).trim().toLowerCase() : "";
+
+  if (/^(kg|kilogram)/.test(rest)) return { num: num * 1000, unit: "g", display: s };
+  if (/^(g\b|gram)/.test(rest)) return { num, unit: "g", display: s };
+  if (/^(l\b|liter|litre)/.test(rest)) return { num: num * 1000, unit: "ml", display: s };
+  if (/^(ml|milliliter)/.test(rest)) return { num, unit: "ml", display: s };
+  if (/^(tbsp|tablespoon)/.test(rest)) return { num, unit: "tbsp", display: s };
+  if (/^(tsp|teaspoon)/.test(rest)) return { num, unit: "tsp", display: s };
+  if (/^cup/.test(rest)) return { num, unit: "cup", display: s };
+  return { num, unit: rest || "count", display: s };
+}
+
+function formatMergedAmount(num, unit, fallbackDisplays) {
+  if (num == null) return fallbackDisplays.join(" + ");
+  if (unit === "g") {
+    const rounded = Math.round(num);
+    if (rounded >= 1000) {
+      const kg = Math.round((rounded / 1000) * 100) / 100;
+      return `${rounded} grams (${kg} kg)`;
+    }
+    return `${rounded} grams`;
+  }
+  if (unit === "ml") {
+    const rounded = Math.round(num);
+    if (rounded >= 1000) {
+      const l = Math.round((rounded / 1000) * 100) / 100;
+      return `${rounded} ml (${l} L)`;
+    }
+    return `${rounded} ml`;
+  }
+  if (unit === "count") return fmtQty(num);
+  return `${fmtQty(num)} ${unit}`;
+}
+
+function addCurrentRecipeToCart(silent = false) {
   const d = state.recipe;
   if (!d) return;
+  const entry = {
+    name: d.name,
+    nameUrdu: d.nameUrdu || d.name,
+    servings: state.servings || d.baseServings || 4,
+    baseServings: d.baseServings || 4,
+    ingredients: d.ingredients || []
+  };
+  const idx = groceryCart.recipes.findIndex(r => r.name.toLowerCase() === d.name.toLowerCase());
+  if (idx >= 0) groceryCart.recipes[idx] = entry;
+  else groceryCart.recipes.push(entry);
+
+  saveGroceryCart();
+  if (!silent) showToast(t("addedToCart"));
+}
+
+function buildMergedGroceryList() {
   const ur = state.lang === "ur";
-  const mult = state.servings / state.baseServings;
+  const merged = new Map();
 
-  $("#groceryModalTitle").textContent = `${t("groceryTitle")} — ${ur ? (d.nameUrdu || d.name) : d.name}`;
-  $("#groceryModalSub").textContent = `${localizeDigits(state.servings)} ${t("servings")} · ${t("grocerySub")}`;
+  groceryCart.recipes.forEach(recipe => {
+    const mult = (recipe.servings || 4) / (recipe.baseServings || 4);
+    const dishLabel = ur ? (recipe.nameUrdu || recipe.name) : recipe.name;
 
-  groceryItems = (d.ingredients || []).map((i, idx) => {
-    const item = ur ? (i.itemUrdu || i.item || "") : (i.item || "");
-    const amt = formatAmount(i.amount, mult);
-    return {
-      id: `ing_${idx}`,
-      text: `${amt} ${item}`.trim(),
-      checked: false,
-      isCustom: false
-    };
+    (recipe.ingredients || []).forEach(ing => {
+      const itemEn = ing.item || "";
+      const itemLabel = ur ? (ing.itemUrdu || itemEn) : itemEn;
+      if (!itemLabel) return;
+
+      const scaledRaw = formatAmount(ing.amount || "", mult);
+      const parsed = parseUnitAmount(scaledRaw);
+      const key = normalizeIngredientKey(itemEn || itemLabel);
+      const aisle = classifyAisle(`${itemEn} ${ing.itemUrdu || ""}`);
+
+      if (!merged.has(key)) {
+        merged.set(key, {
+          key,
+          label: itemLabel,
+          aisle,
+          unit: parsed.unit,
+          totalNum: parsed.num,
+          fallbackParts: [scaledRaw],
+          sources: [dishLabel],
+          isCustom: false
+        });
+      } else {
+        const existing = merged.get(key);
+        if (!existing.sources.includes(dishLabel)) existing.sources.push(dishLabel);
+        if (existing.totalNum != null && parsed.num != null && existing.unit === parsed.unit) {
+          existing.totalNum += parsed.num;
+        } else {
+          existing.totalNum = null;
+          existing.fallbackParts.push(scaledRaw);
+        }
+      }
+    });
   });
+
+  const result = [];
+  for (const entry of merged.values()) {
+    const amtText = formatMergedAmount(entry.totalNum, entry.unit, entry.fallbackParts);
+    const fullText = `${amtText} ${entry.label}`.trim();
+    result.push({
+      id: `ing_${entry.key}`,
+      text: fullText,
+      aisle: entry.aisle,
+      sources: entry.sources,
+      checked: Boolean(groceryCart.checkedKeys[entry.key]),
+      isCustom: false,
+      key: entry.key
+    });
+  }
+
+  groceryCart.customItems.forEach((c, idx) => {
+    const aisle = classifyAisle(c.text);
+    result.push({
+      id: c.id || `custom_${idx}`,
+      customIndex: idx,
+      text: c.text,
+      aisle: aisle === "other" ? "other" : aisle,
+      sources: [],
+      checked: Boolean(c.checked),
+      isCustom: true
+    });
+  });
+
+  return result;
+}
+
+function openGroceryModal(autoIncludeCurrent = false) {
+  if (autoIncludeCurrent && groceryCart.recipes.length === 0 && state.recipe) {
+    addCurrentRecipeToCart(true);
+  }
+  const ur = state.lang === "ur";
+  const count = groceryCart.recipes.length;
+  $("#groceryModalTitle").textContent = t("groceryTitle");
+  $("#groceryModalSub").textContent = count > 0
+    ? `${count} ${count === 1 ? "recipe" : "recipes"} · ${ur ? "آئٹمز خودکار طریقے سے یکجا کر دیے گئے" : "Duplicates merged & grouped by aisle"}`
+    : t("grocerySub");
 
   renderGroceryItems();
   $("#groceryModal").classList.remove("hidden");
 }
 
+function renderGroceryRecipeChips() {
+  const wrap = $("#groceryDishChips");
+  if (!wrap) return;
+  const ur = state.lang === "ur";
+  wrap.innerHTML = "";
+  groceryCart.recipes.forEach((r, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "grocery-dish-chip";
+    const label = ur ? (r.nameUrdu || r.name) : r.name;
+    chip.innerHTML = `<span>🍲 ${escapeHtml(label)} (×${escapeHtml(localizeDigits(r.servings))})</span>`;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.textContent = "✕";
+    rm.title = "Remove recipe from cart";
+    rm.addEventListener("click", () => {
+      groceryCart.recipes.splice(idx, 1);
+      saveGroceryCart();
+      renderGroceryItems();
+    });
+    chip.appendChild(rm);
+    wrap.appendChild(chip);
+  });
+}
+
 function renderGroceryItems() {
-  const listEl = $("#groceryItemsList");
-  listEl.innerHTML = "";
+  renderGroceryRecipeChips();
+  groceryItems = buildMergedGroceryList();
 
-  groceryItems.forEach((item, index) => {
-    const li = document.createElement("li");
-    li.className = `grocery-item ${item.checked ? "checked" : ""}`;
+  const wrap = $("#groceryItemsList");
+  wrap.innerHTML = "";
 
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = item.checked;
-    cb.addEventListener("change", () => {
-      item.checked = cb.checked;
-      li.classList.toggle("checked", item.checked);
-      updateGroceryCounts();
+  if (groceryItems.length === 0) {
+    wrap.innerHTML = `<p style="text-align:center;color:var(--ink-soft);padding:26px 10px;font-size:14px;">${escapeHtml(t("cartEmpty"))}</p>`;
+    updateGroceryCounts();
+    return;
+  }
+
+  const ur = state.lang === "ur";
+  AISLES.forEach(aisle => {
+    const itemsInAisle = groceryItems.filter(i => i.aisle === aisle.id);
+    if (itemsInAisle.length === 0) return;
+
+    const group = document.createElement("div");
+    group.className = "grocery-aisle-group";
+
+    const title = document.createElement("div");
+    title.className = "grocery-aisle-title";
+    title.textContent = ur ? aisle.ur : aisle.en;
+    group.appendChild(title);
+
+    const ul = document.createElement("ul");
+    ul.className = "grocery-list";
+
+    itemsInAisle.forEach(item => {
+      const li = document.createElement("li");
+      li.className = `grocery-item ${item.checked ? "checked" : ""}`;
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = item.checked;
+      cb.addEventListener("change", () => {
+        item.checked = cb.checked;
+        if (item.isCustom) {
+          if (groceryCart.customItems[item.customIndex]) {
+            groceryCart.customItems[item.customIndex].checked = cb.checked;
+          }
+        } else {
+          groceryCart.checkedKeys[item.key] = cb.checked;
+        }
+        saveGroceryCart();
+        li.classList.toggle("checked", item.checked);
+        updateGroceryCounts();
+      });
+
+      const main = document.createElement("div");
+      main.className = "grocery-item-main";
+
+      const span = document.createElement("span");
+      span.className = "grocery-item-text";
+      span.textContent = item.text;
+      main.appendChild(span);
+
+      if (item.sources && item.sources.length > 0 && groceryCart.recipes.length > 1) {
+        const src = document.createElement("span");
+        src.className = "grocery-item-sources";
+        src.textContent = item.sources.join(" + ");
+        main.appendChild(src);
+      }
+
+      li.appendChild(cb);
+      li.appendChild(main);
+
+      if (item.isCustom) {
+        const delBtn = document.createElement("button");
+        delBtn.className = "grocery-delete-btn";
+        delBtn.textContent = "✕";
+        delBtn.title = "Delete item";
+        delBtn.addEventListener("click", () => {
+          groceryCart.customItems.splice(item.customIndex, 1);
+          saveGroceryCart();
+          renderGroceryItems();
+        });
+        li.appendChild(delBtn);
+      }
+
+      ul.appendChild(li);
     });
 
-    const span = document.createElement("span");
-    span.className = "grocery-item-text";
-    span.textContent = item.text;
-
-    li.appendChild(cb);
-    li.appendChild(span);
-
-    if (item.isCustom) {
-      const delBtn = document.createElement("button");
-      delBtn.className = "grocery-delete-btn";
-      delBtn.textContent = "✕";
-      delBtn.title = "Delete item";
-      delBtn.addEventListener("click", () => {
-        groceryItems.splice(index, 1);
-        renderGroceryItems();
-      });
-      li.appendChild(delBtn);
-    }
-
-    listEl.appendChild(li);
+    group.appendChild(ul);
+    wrap.appendChild(group);
   });
 
   updateGroceryCounts();
@@ -1460,27 +1839,41 @@ function addCustomGroceryItem() {
   const input = $("#customGroceryInput");
   const val = input.value.trim();
   if (!val) return;
-  groceryItems.push({
+  groceryCart.customItems.push({
     id: `custom_${Date.now()}`,
     text: val,
-    checked: false,
-    isCustom: true
+    checked: false
   });
   input.value = "";
+  saveGroceryCart();
   renderGroceryItems();
 }
 
-function copyGroceryList() {
-  const d = state.recipe;
-  const name = d ? (state.lang === "ur" ? d.nameUrdu || d.name : d.name) : "Recipe";
-  let text = `🛒 Grocery Shopping List: ${name} (${state.servings} servings)\n`;
-  text += `----------------------------------------\n`;
-  groceryItems.forEach(i => {
-    text += `${i.checked ? "[✓]" : "[ ]"} ${i.text}\n`;
-  });
-  text += `----------------------------------------\n`;
-  text += `Recipe Studio 🍲 ${window.location.origin}${window.location.pathname}`;
+function formatGroupedGroceryText(forWhatsApp = false) {
+  const ur = state.lang === "ur";
+  const dishNames = groceryCart.recipes.map(r => `${ur ? (r.nameUrdu || r.name) : r.name} (×${r.servings})`).join(", ");
+  let text = forWhatsApp
+    ? `🛒 *Smart Grocery List*${dishNames ? `\n🍲 _${dishNames}_` : ""}\n`
+    : `🛒 Smart Grocery List${dishNames ? `\nRecipes: ${dishNames}` : ""}\n`;
 
+  AISLES.forEach(aisle => {
+    const itemsInAisle = groceryItems.filter(i => i.aisle === aisle.id);
+    if (itemsInAisle.length === 0) return;
+    text += forWhatsApp ? `\n*${ur ? aisle.ur : aisle.en}*\n` : `\n-- ${ur ? aisle.ur : aisle.en} --\n`;
+    itemsInAisle.forEach(i => {
+      const box = forWhatsApp ? (i.checked ? "✅" : "▫️") : (i.checked ? "[✓]" : "[ ]");
+      text += `${box} ${i.text}\n`;
+    });
+  });
+
+  text += forWhatsApp
+    ? `\n_Generated by Recipe Studio 🍲_`
+    : `\nRecipe Studio 🍲 ${window.location.origin}${window.location.pathname}`;
+  return text;
+}
+
+function copyGroceryList() {
+  const text = formatGroupedGroceryText(false);
   navigator.clipboard.writeText(text).then(() => {
     showToast(t("toastCopied"));
   }).catch(() => {
@@ -1489,13 +1882,7 @@ function copyGroceryList() {
 }
 
 function shareGroceryWhatsApp() {
-  const d = state.recipe;
-  const name = d ? (state.lang === "ur" ? d.nameUrdu || d.name : d.name) : "Recipe";
-  let text = `🛒 *Grocery Shopping List: ${name}* (${state.servings} servings)\n\n`;
-  groceryItems.forEach(i => {
-    text += `${i.checked ? "✅" : "▫️"} ${i.text}\n`;
-  });
-  text += `\n_Generated by Recipe Studio 🍲_`;
+  const text = formatGroupedGroceryText(true);
   window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
 }
 
@@ -1505,6 +1892,153 @@ function printGrocerySlip() {
   setTimeout(() => {
     document.body.classList.remove("printing-grocery");
   }, 1000);
+}
+
+/* ---------------- DISTRACTION-FREE COOK MODE ---------------- */
+let cookStepIdx = 0;
+let cookTimerInterval = null;
+let cookTimerSeconds = 0;
+let cookTimerInitial = 0;
+let cookWakeLock = null;
+
+function stopCookTimer() {
+  if (cookTimerInterval) {
+    clearInterval(cookTimerInterval);
+    cookTimerInterval = null;
+  }
+}
+
+function updateCookTimerClock() {
+  const clock = document.getElementById("cookTimerClock");
+  if (!clock) return;
+  const mins = String(Math.floor(cookTimerSeconds / 60)).padStart(2, "0");
+  const secs = String(cookTimerSeconds % 60).padStart(2, "0");
+  clock.textContent = `${mins}:${secs}`;
+}
+
+async function releaseWakeLock() {
+  if (cookWakeLock) {
+    try { await cookWakeLock.release(); } catch {}
+    cookWakeLock = null;
+  }
+  const btn = document.getElementById("cookWakeBtn");
+  if (btn) {
+    btn.classList.remove("active");
+    btn.textContent = "🔆 Wake: Off";
+  }
+}
+
+async function toggleCookWakeLock() {
+  const btn = document.getElementById("cookWakeBtn");
+  if (cookWakeLock) {
+    await releaseWakeLock();
+    return;
+  }
+  if (!("wakeLock" in navigator)) {
+    showToast("Keep Screen Awake is not supported on this browser.");
+    return;
+  }
+  try {
+    cookWakeLock = await navigator.wakeLock.request("screen");
+    if (btn) {
+      btn.classList.add("active");
+      btn.textContent = "🔆 Wake: On";
+    }
+    cookWakeLock.addEventListener("release", () => {
+      cookWakeLock = null;
+      if (btn) { btn.classList.remove("active"); btn.textContent = "🔆 Wake: Off"; }
+    });
+  } catch {
+    showToast("Could not enable screen wake lock.");
+  }
+}
+
+function openCookMode() {
+  const d = state.recipe;
+  if (!d || !Array.isArray(d.instructions) || d.instructions.length === 0) return;
+  const ur = state.lang === "ur";
+  const mult = state.servings / state.baseServings;
+
+  cookStepIdx = 0;
+  stopCookTimer();
+  $("#cookDishTitle").textContent = ur ? (d.nameUrdu || d.name) : d.name;
+
+  // Populate quick ingredients drawer
+  const ingList = $("#cookIngList");
+  ingList.innerHTML = "";
+  (d.ingredients || []).forEach(i => {
+    const li = document.createElement("li");
+    const amt = formatAmount(i.amount, mult);
+    const name = ur ? (i.itemUrdu || i.item || "") : (i.item || "");
+    li.innerHTML = `<strong>${escapeHtml(amt)}</strong> ${escapeHtml(name)}`;
+    ingList.appendChild(li);
+  });
+
+  // Render dots
+  const dots = $("#cookDots");
+  dots.innerHTML = "";
+  d.instructions.forEach((_, idx) => {
+    const dot = document.createElement("span");
+    dot.className = "cook-dot";
+    dot.addEventListener("click", () => {
+      cookStepIdx = idx;
+      renderCookStep();
+    });
+    dots.appendChild(dot);
+  });
+
+  renderCookStep();
+  $("#cookModeModal").classList.remove("hidden");
+}
+
+function closeCookMode() {
+  stopCookTimer();
+  releaseWakeLock();
+  $("#cookModeModal").classList.add("hidden");
+}
+
+function renderCookStep() {
+  const d = state.recipe;
+  if (!d) return;
+  const steps = d.instructions || [];
+  const total = steps.length;
+  const ur = state.lang === "ur";
+  const stepObj = steps[cookStepIdx] || {};
+  const txt = ur ? (stepObj.ur || stepObj.en || "") : (stepObj.en || stepObj.ur || "");
+
+  $("#cookStepBadge").textContent = ur
+    ? `مرحلہ ${localizeDigits(cookStepIdx + 1)} از ${localizeDigits(total)}`
+    : `Step ${cookStepIdx + 1} of ${total}`;
+  $("#cookStepText").textContent = txt;
+
+  const pct = total > 0 ? Math.round(((cookStepIdx + 1) / total) * 100) : 100;
+  $("#cookProgressBar").style.width = `${pct}%`;
+
+  document.querySelectorAll("#cookDots .cook-dot").forEach((dot, i) => {
+    dot.classList.toggle("active", i === cookStepIdx);
+  });
+
+  $("#cookPrevBtn").disabled = cookStepIdx === 0;
+  $("#cookNextBtn").textContent = cookStepIdx >= total - 1
+    ? (ur ? "✓ مکمل" : "✓ Finish Cooking")
+    : (ur ? "اگلا مرحلہ →" : "Next Step →");
+
+  // Detect timer duration in step text (e.g., "15 minutes", "10-12 mins", "5 min")
+  stopCookTimer();
+  const timerBar = $("#cookTimerBar");
+  const startBtn = $("#cookTimerStartBtn");
+  const match = txt.match(/(\d+)\s*(?:-\s*\d+\s*)?(?:minutes?|mins?|min\b|منٹ)/i);
+  if (match) {
+    const mins = Math.min(180, Math.max(1, parseInt(match[1], 10)));
+    cookTimerInitial = mins * 60;
+    cookTimerSeconds = cookTimerInitial;
+    $("#cookTimerLabel").textContent = `⏱️ ${mins} min Timer`;
+    updateCookTimerClock();
+    if (startBtn) startBtn.textContent = "▶ Start";
+    timerBar.classList.remove("hidden");
+  } else {
+    timerBar.classList.add("hidden");
+  }
 }
 
 /* ---------------- SOCIAL SHARE MODAL ---------------- */
@@ -1635,6 +2169,74 @@ function surpriseMe() {
   openRecipe(dish.name, dish.emoji);
 }
 
+/* ---------------- LEGAL, POLICIES & SUPPORT ---------------- */
+const LEGAL_DOCS = {
+  terms: {
+    title: "📜 Terms of Service",
+    html: `
+      <h4>1. Acceptance of Terms</h4>
+      <p>By accessing or using <strong>Recipe Studio</strong> (developed by <strong>Taste Craft Cooking Studio</strong>), you agree to these Terms of Service.</p>
+      <h4>2. License &amp; Permitted Use</h4>
+      <p>Free users receive limited recipe previews for personal home cooking. A paid <strong>Lifetime Pro Pass</strong> grants a personal, non-transferable license for unlimited recipe searches, scaling, and grocery lists. Automated scraping, reselling API access, or sharing a single license key publicly across multiple unauthorized users is prohibited.</p>
+      <h4>3. Service Availability</h4>
+      <p>Recipe generation relies on third-party AI inference services. While we strive for 99.9% uptime and fast caching, occasional temporary outages or rate limits may occur.</p>
+    `
+  },
+  privacy: {
+    title: "🔒 Privacy Policy",
+    html: `
+      <h4>1. Data Stored on Your Device</h4>
+      <p>Your saved favorite recipes, language selection, theme preference, cached recipes, and Pro Pass activation token are stored locally in your browser's <code>localStorage</code>.</p>
+      <h4>2. Recipe Searches &amp; License Verification</h4>
+      <p>When you search for a dish, the dish query is sent to our serverless endpoint (<code>/api/recipe</code>) solely to generate your recipe and enforce abuse rate limits. License keys are verified securely on the server via Gumroad or VIP verification without exposing your payment card details to our servers.</p>
+      <h4>3. Third-Party Services</h4>
+      <p>Payments made globally are processed directly by Gumroad under their privacy and security standards. We do not collect or store credit card numbers.</p>
+    `
+  },
+  refund: {
+    title: "💳 Refund & Cancellation Policy",
+    html: `
+      <h4>1. One-Time Lifetime Pro Pass</h4>
+      <p>Recipe Studio Pro is sold as a <strong>one-time payment</strong> (no recurring monthly billing, so there are no surprise subscription charges to cancel).</p>
+      <h4>2. 7-Day Satisfaction Guarantee</h4>
+      <p>If your Pro Pass fails to activate or does not work as described due to a technical issue we cannot resolve within 48 hours, contact us within <strong>7 days of purchase</strong> with your order email or payment receipt for a full refund.</p>
+      <h4>3. How to Request Support</h4>
+      <p>Reach us via WhatsApp at <strong>+92 304 8696910</strong> or email <strong>razaejaz1123@gmail.com</strong> with your license key or screenshot.</p>
+    `
+  },
+  disclaimer: {
+    title: "⚠️ AI Nutrition & Grocery Cost Disclaimer",
+    html: `
+      <h4>1. Nutritional &amp; Calorie Estimates</h4>
+      <p>Calorie counts, protein, carbohydrates, and fat values are AI-generated approximations for an average standard serving. They are provided for general informational purposes only and should not replace medical or dietary advice. Check packaging labels carefully if you have food allergies or specific health conditions.</p>
+      <h4>2. Grocery Cost Estimates</h4>
+      <p>Ingredient costs in PKR, INR, and USD are AI approximations based on average retail prices and vary significantly by city, market, brand, cut of meat, and season.</p>
+    `
+  },
+  support: {
+    title: "💬 Support & Contact",
+    html: `
+      <h4>Need Help With a Recipe or Pro Pass?</h4>
+      <p>We are here to help both home cooks in Pakistan and international users worldwide.</p>
+      <ul>
+        <li><strong>WhatsApp Support:</strong> <a href="https://wa.me/923048696910" target="_blank" rel="noopener">+92 304 8696910</a></li>
+        <li><strong>Email Support:</strong> <a href="mailto:razaejaz1123@gmail.com">razaejaz1123@gmail.com</a></li>
+        <li><strong>Facebook Community:</strong> <a href="https://www.facebook.com/share/18vmCRNJdE/" target="_blank" rel="noopener">Taste Craft Cooking Studio</a></li>
+      </ul>
+      <p>Typical response time: within a few hours (PKT / UTC+5).</p>
+    `
+  }
+};
+
+function openLegalModal(key) {
+  const doc = LEGAL_DOCS[key];
+  const modal = $("#legalModal");
+  if (!doc || !modal) return;
+  $("#legalModalTitle").textContent = doc.title;
+  $("#legalModalBody").innerHTML = doc.html;
+  modal.classList.remove("hidden");
+}
+
 /* ---------------- INIT ---------------- */
 function init() {
   initFoodFloat();
@@ -1663,19 +2265,39 @@ function init() {
   });
   $("#surpriseBtn").addEventListener("click", surpriseMe);
 
-  // Grocery modal listeners
+  // Grocery modal & header cart listeners
+  updateHeaderCartBadge();
+  const headerCartBtn = $("#headerCartBtn");
+  if (headerCartBtn) headerCartBtn.addEventListener("click", () => openGroceryModal(false));
+
   $("#closeGroceryModal").addEventListener("click", () => $("#groceryModal").classList.add("hidden"));
   $("#groceryModal").addEventListener("click", (e) => {
     if (e.target.id === "groceryModal") $("#groceryModal").classList.add("hidden");
   });
   $("#selectAllGrocery").addEventListener("click", () => {
-    groceryItems.forEach(i => i.checked = true);
+    groceryItems.forEach(i => {
+      if (i.isCustom && groceryCart.customItems[i.customIndex]) groceryCart.customItems[i.customIndex].checked = true;
+      else if (i.key) groceryCart.checkedKeys[i.key] = true;
+    });
+    saveGroceryCart();
     renderGroceryItems();
   });
   $("#clearCheckedGrocery").addEventListener("click", () => {
-    groceryItems.forEach(i => i.checked = false);
+    groceryItems.forEach(i => {
+      if (i.isCustom && groceryCart.customItems[i.customIndex]) groceryCart.customItems[i.customIndex].checked = false;
+      else if (i.key) groceryCart.checkedKeys[i.key] = false;
+    });
+    saveGroceryCart();
     renderGroceryItems();
   });
+  const clearCartBtn = $("#clearCartBtn");
+  if (clearCartBtn) {
+    clearCartBtn.addEventListener("click", () => {
+      groceryCart = { recipes: [], customItems: [], checkedKeys: {} };
+      saveGroceryCart();
+      renderGroceryItems();
+    });
+  }
   $("#addCustomGroceryBtn").addEventListener("click", addCustomGroceryItem);
   $("#customGroceryInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") addCustomGroceryItem();
@@ -1684,11 +2306,69 @@ function init() {
   $("#whatsappGroceryBtn").addEventListener("click", shareGroceryWhatsApp);
   $("#printGroceryBtn").addEventListener("click", printGrocerySlip);
 
+  // Cook Mode listeners
+  $("#closeCookMode").addEventListener("click", closeCookMode);
+  $("#cookWakeBtn").addEventListener("click", toggleCookWakeLock);
+  $("#cookIngToggleBtn").addEventListener("click", () => {
+    $("#cookIngDrawer").classList.toggle("hidden");
+  });
+  $("#cookPrevBtn").addEventListener("click", () => {
+    if (cookStepIdx > 0) { cookStepIdx--; renderCookStep(); }
+  });
+  $("#cookNextBtn").addEventListener("click", () => {
+    const total = (state.recipe?.instructions || []).length;
+    if (cookStepIdx < total - 1) {
+      cookStepIdx++;
+      renderCookStep();
+    } else {
+      closeCookMode();
+      showToast("🎉 Dish completed! Enjoy your meal!");
+    }
+  });
+  $("#cookTimerStartBtn").addEventListener("click", () => {
+    const btn = $("#cookTimerStartBtn");
+    if (cookTimerInterval) {
+      stopCookTimer();
+      btn.textContent = "▶ Resume";
+      return;
+    }
+    btn.textContent = "⏸ Pause";
+    cookTimerInterval = setInterval(() => {
+      if (cookTimerSeconds > 0) {
+        cookTimerSeconds--;
+        updateCookTimerClock();
+      } else {
+        stopCookTimer();
+        btn.textContent = "✓ Done";
+        showToast("⏰ Step timer finished!");
+      }
+    }, 1000);
+  });
+  $("#cookTimerResetBtn").addEventListener("click", () => {
+    stopCookTimer();
+    cookTimerSeconds = cookTimerInitial;
+    updateCookTimerClock();
+    $("#cookTimerStartBtn").textContent = "▶ Start";
+  });
+
   // Share modal listeners
   $("#closeShareModal").addEventListener("click", () => $("#shareModal").classList.add("hidden"));
   $("#shareModal").addEventListener("click", (e) => {
     if (e.target.id === "shareModal") $("#shareModal").classList.add("hidden");
   });
+
+  // Legal & Support modal listeners
+  document.querySelectorAll(".footer-link-btn").forEach(btn => {
+    btn.addEventListener("click", () => openLegalModal(btn.dataset.legal));
+  });
+  const closeLegalBtn = $("#closeLegalModal");
+  if (closeLegalBtn) closeLegalBtn.addEventListener("click", () => $("#legalModal").classList.add("hidden"));
+  const legalModal = $("#legalModal");
+  if (legalModal) {
+    legalModal.addEventListener("click", (e) => {
+      if (e.target.id === "legalModal") legalModal.classList.add("hidden");
+    });
+  }
 
   // Deep Link Routing check (?recipe=...)
   try {

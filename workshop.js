@@ -9,9 +9,9 @@
 (function () {
   "use strict";
 
-  // Easy-to-edit Workshop Settings (update anytime without touching app.js)
+  // Easy-to-edit Workshop Settings (set ENABLED: true when promoting a live batch)
   const WORKSHOP = {
-    ENABLED: true,
+    ENABLED: false,
     STUDIO_NAME: "TASTE CRAFT COOKING STUDIO",
     TITLE: "Basics of Cooking — 2-Day Practical Workshop",
     SUBTITLE: "Subcontinent Cuisine, Sweets & Desserts · Cooking Made Easy",
@@ -46,7 +46,7 @@
       .tc-banner-wrap {
         max-width: 1180px;
         margin: 24px auto 0;
-        padding: 0 22px;
+        padding: 0 12px;
         position: relative;
         z-index: 4;
       }
@@ -67,8 +67,10 @@
       .tc-banner-left {
         display: flex;
         align-items: center;
-        gap: 12px;
-        flex: 1 1 320px;
+        gap: 10px;
+        flex: 1 1 200px;
+        flex-wrap: wrap;
+        min-width: 0;
       }
       .tc-badge {
         background: #f5b841;

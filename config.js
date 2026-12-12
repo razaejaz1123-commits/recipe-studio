@@ -11,9 +11,9 @@ const CONFIG = {
   // Production Serverless API endpoint
   API_URL: "/api/recipe",
 
-  // Model & Fallback API Key (ensures recipes always load seamlessly)
+  // Model & Fallback API Key
   GROQ_MODEL: "openai/gpt-oss-120b",
-  FALLBACK_GROQ_KEY: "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",
+  FALLBACK_GROQ_KEY: "",
 
   // Request timeout in milliseconds
   REQUEST_TIMEOUT_MS: 75000,
@@ -21,10 +21,24 @@ const CONFIG = {
   // Local storage cache prefix
   CACHE_KEY_PREFIX: "rt_recipe_cache_v2",
 
+  // ---------------- MONETIZATION: GLOBAL PRO PASS ----------------
+  PRO: {
+    ENABLED: true,                 // Shows "⭐ Pro Pass" pill in header
+    PRICE_USD: "$9.99",            // Global Launch one-time price
+    REGULAR_USD: "$19.99",         // Global Regular price (shown crossed out)
+    PRICE_PKR: "PKR 999",          // Pakistan Launch one-time price
+    REGULAR_PKR: "PKR 1,500",      // Pakistan Regular price (shown crossed out)
+    // Paste your Gumroad product checkout URL here once created:
+    CHECKOUT_URL: "",              // e.g. "https://tastecraft.gumroad.com/l/recipe-studio-pro"
+    // WhatsApp number for local Raast / JazzCash / EasyPaisa orders:
+    WHATSAPP_ORDER_NUMBER: "923048696910",
+    FREE_TRIAL_RECIPES: 3
+  },
+
   // ---------------- MONETIZATION: ADSENSE ----------------
   ADS: {
-    ENABLED: true,
-    CLIENT_ID: "", 
+    ENABLED: false,                // Disabled for clean paid/freemium commercial product
+    CLIENT_ID: "",
     SLOTS: {
       TOP_BANNER: "1234567890",
       RECIPE_INLINE: "2345678901",
